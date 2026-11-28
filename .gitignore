@@ -1,0 +1,41 @@
+.env
+.env.local
+__pycache__/
+*.pyc
+.venv/
+venv/
+node_modules/
+.next/
+results/
+# Real screenshots contain other people's messages: keep them out of the public repo.
+data/extraction/images/*
+!data/extraction/images/syn_*.png
+data/replies/users/*
+!data/replies/users/.gitkeep
+# Chat exports and preference sheets are private.
+data/replies/exports/
+results/preference_*
+
+# Private files and credentials
+.env
+.env.*
+!.env.example
+!.env.local.example
+**/.env
+**/.env.local
+**/node_modules/
+**/.venv/
+**/__pycache__/
+.pytest_cache/
+*.pyc
+*.bak
+*.zip
+*.tmp
+
+# Private evaluation data
+data/tone/
+data/commitments/
+data/replies/exports/
+data/replies/contexts.jsonl
+results/cache/
+results/preference_*

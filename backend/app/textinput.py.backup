@@ -1,0 +1,122 @@
+"""Pasted conversations and WhatsApp "Export chat" files -> Conversation (deterministic, no AI).
+
+Supported line formats (multi-line messages are joined to the line above):
+  12/11/2026, 21:05 - Fatima: kal class hai?          (Android export, 24h)
+  12/11/26, 9:05 pm - Fatima: kal class hai?          (Android export, 12h)
+  [12/11/2026, 9:05:12 PM] Fatima: kal class hai?     (iPhone export)
+  Fatima: kal class hai?                              (plain paste, no times)
+  me: ... / them: ...                                 (plain paste with roles)
+"""
+import re
+from datetime import date
+
+from .schemas import Conversation, Message
+
+_EXPORT_RE = re.compile(
+    r"^‎?\[?(?P<d>\d{1,2})[/.-](?P<m>\d{1,2})[/.-](?P<y>\d{2,4}),?\s+"
+    r"(?P<h>\d{1,2})[:.](?P<mi>\d{2})(?:[:.]\d{2})?\s*(?P<ap>[aApP]\.?\s?[mM]\.?)?\]?\s*(?:-\s*)?"
+    r"(?P<name>[^:]{1,60}?):\s(?P<text>.*)$")
+_PLAIN_RE = re.compile(r"^(?P<name>[^:\[\]]{1,40}?)\s*:\s+(?P<text>.+)$")
+_MEDIA_RE = re.compile(r"<media omitted>|(image|video|audio|sticker|gif|document) omitted", re.I)
+_EMOJI_RE = re.compile("[\U0001F300-\U0001FAFF☀-➿]")
+ME_WORDS = {"me", "you", "i", "main", "mein"}
+THEM_WORDS = {"them", "they", "other", "contact"}
+
+
+def _media_kind(text):
+    m = _MEDIA_RE.search(text)
+    if not m:
+        return None
+    word = (m.group(1) or "image").lower()
+    return {"audio": "voice", "gif": "image", "document": "file"}.get(word, word)
+
+
+def parse_lines(text: str, date_order: str = "auto") -> list[dict]:
+    """Return raw rows: {name, text, time, date} in order."""
+    rows: list[dict] = []
+    raw = [l.rstrip("\r") for l in text.splitlines()]
+    export_hits = sum(1 for l in raw if _EXPORT_RE.match(l))
+    use_export = export_hits >= max(1, len([l for l in raw if l.strip()]) // 3)
+
+    # Decide day-first vs month-first from the data (Pakistan exports are usually day-first).
+    if use_export and date_order == "auto":
+        firsts = [int(m.group("d")) for l in raw if (m := _EXPORT_RE.match(l))]
+        seconds = [int(m.group("m")) for l in raw if (m := _EXPORT_RE.match(l))]
+        date_order = "mdy" if any(s > 12 for s in seconds) and not any(f > 12 for f in firsts) else "dmy"
+
+    for line in raw:
+        if not line.strip():
+            continue
+        m = _EXPORT_RE.match(line) if use_export else None
+        if m:
+            d, mo = int(m.group("d")), int(m.group("m"))
+            if date_order == "mdy":
+                d, mo = mo, d
+            y = int(m.group("y"))
+            y = y + 2000 if y < 100 else y
+            h, mi = int(m.group("h")), m.group("mi")
+            ap = (m.group("ap") or "").lower().replace(".", "").replace(" ", "")
+            if ap == "pm" and h < 12:
+                h += 12
+            if ap == "am" and h == 12:
+                h = 0
+            try:
+                iso = date(y, mo, d).isoformat()
+            except ValueError:
+                iso = None
+            rows.append({"name": m.group("name").strip(), "text": m.group("text").strip(),
+                         "time": f"{h:02d}:{mi}", "date": iso})
+            continue
+        if use_export:
+            if rows and not re.match(r"^‎?\[?\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}", line):
+                rows[-1]["text"] += "\n" + line.strip()  # continuation of a multi-line message
+            continue  # system lines such as "Messages are end-to-end encrypted"
+        m = _PLAIN_RE.match(line.strip())
+        if m:
+            rows.append({"name": m.group("name").strip(), "text": m.group("text").strip(), "time": None, "date": None})
+        elif rows:
+            rows[-1]["text"] += "\n" + line.strip()
+    return rows
+
+
+def speakers(text: str) -> list[str]:
+    """Distinct speaker names in order of appearance (lets the UI ask 'which one is you?')."""
+    seen = []
+    for r in parse_lines(text):
+        if r["name"] not in seen:
+            seen.append(r["name"])
+    return seen
+
+
+def to_conversation(text: str, me_name: str | None = None, date_order: str = "auto",
+                    source: str = "text") -> Conversation:
+    rows = parse_lines(text, date_order)
+    if not rows:
+        raise ValueError("No messages found. Use one message per line as 'Name: message'.")
+    names = []
+    for r in rows:
+        if r["name"] not in names:
+            names.append(r["name"])
+    lower = {n.lower(): n for n in names}
+    if me_name:
+        me = next((n for n in names if n.lower() == me_name.strip().lower()), None)
+        if me is None:
+            raise ValueError(f"'{me_name}' is not one of the speakers: {', '.join(names)}")
+    elif any(w in lower for w in ME_WORDS):
+        me = lower[next(w for w in ME_WORDS if w in lower)]
+    else:
+        raise ValueError("Choose which speaker is you: " + ", ".join(names))
+
+    msgs, prev_date = [], None
+    for r in rows:
+        media = _media_kind(r["text"])
+        txt = "" if media else r["text"]
+        day_label = r["date"] if r["date"] and r["date"] != prev_date and prev_date is not None else None
+        prev_date = r["date"] or prev_date
+        msgs.append(Message(sender="me" if r["name"] == me else "them", text=txt, time=r["time"],
+                            date=r["date"], day_label=day_label, media=media,
+                            has_emoji=bool(_EMOJI_RE.search(txt))))
+    others = [n for n in names if n != me]
+    return Conversation(app="whatsapp" if source == "export" else None,
+                        contact_name=others[0] if len(others) == 1 else None, messages=msgs, source=source,
+                        quality={"speakers": names, "group_chat": len(others) > 1})
