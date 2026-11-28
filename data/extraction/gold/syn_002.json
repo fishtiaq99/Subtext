@@ -1,0 +1,24 @@
+{
+  "messages": [
+    {
+      "sender": "me",
+      "text": "Are we still meeting tomorrow?",
+      "time": "09:10"
+    },
+    {
+      "sender": "them",
+      "text": "Yes, at the library",
+      "time": "09:25"
+    },
+    {
+      "sender": "me",
+      "text": "Great, see you at 2",
+      "time": "09:26"
+    },
+    {
+      "sender": "them",
+      "text": "Can you bring the charger?",
+      "time": "11:40"
+    }
+  ]
+}

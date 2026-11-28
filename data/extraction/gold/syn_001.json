@@ -1,0 +1,34 @@
+{
+  "messages": [
+    {
+      "sender": "them",
+      "text": "Assignment ka kya scene hai?",
+      "time": "21:05"
+    },
+    {
+      "sender": "me",
+      "text": "Abhi start kiya hai yaar",
+      "time": "21:12"
+    },
+    {
+      "sender": "them",
+      "text": "Jaldi karo, kal submit karna hai",
+      "time": "21:13"
+    },
+    {
+      "sender": "them",
+      "text": "Mujhe slides bhi bhejo",
+      "time": "21:14"
+    },
+    {
+      "sender": "me",
+      "text": "Acha theek hai, 11 baje tak bhejti hoon",
+      "time": "21:30"
+    },
+    {
+      "sender": "them",
+      "text": "Wah bohat jaldi reply kiya",
+      "time": "22:45"
+    }
+  ]
+}

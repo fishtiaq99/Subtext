@@ -1,0 +1,4 @@
+id,file,app,theme,language,owner,split
+syn_001,syn_001.png,whatsapp,light,roman_urdu,synthetic,dev
+syn_002,syn_002.png,whatsapp,dark,english,synthetic,dev
+syn_003,syn_003.png,whatsapp,light,code_mixed,synthetic,dev

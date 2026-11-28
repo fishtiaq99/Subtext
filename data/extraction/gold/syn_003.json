@@ -1,0 +1,29 @@
+{
+  "messages": [
+    {
+      "sender": "them",
+      "text": "Bro the quiz was so hard",
+      "time": "13:02"
+    },
+    {
+      "sender": "them",
+      "text": "Tumhara kaisa gaya?",
+      "time": "13:02"
+    },
+    {
+      "sender": "me",
+      "text": "Bas theek tha, last question nahi aya",
+      "time": "13:20"
+    },
+    {
+      "sender": "them",
+      "text": "Same here, sir ne bohat tough diya",
+      "time": "13:21"
+    },
+    {
+      "sender": "me",
+      "text": "Let's study together next time",
+      "time": "13:35"
+    }
+  ]
+}
