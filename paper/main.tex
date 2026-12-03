@@ -30,7 +30,7 @@ from those messages (C3), and both (C4). Using real WhatsApp chats with a tempor
 after the messages used for personalisation, all personalised conditions reduce a style-profile distance to the
 owner by 39--49\% relative to C0 over three generation seeds (paired Wilcoxon $p<10^{-6}$), increase reply
 diversity, and are preferred by the owner in a blind pairwise test (C4 over C0 in 38 of 39 non-tied pairs) and in
-1--5 ratings (3.64 vs.\ 2.48). Similarity to the exact words the owner sent
+1--5 ratings by two raters (3.60 vs.\ 2.60). Similarity to the exact words the owner sent
 does not improve significantly, and retrieval adds no measurable style gain over a good style profile. We also
 evaluate the supporting components (screenshot extraction, tone, commitment extraction), retrieval quality,
 hallucinated specifics, prompt-injection safeguards and operating cost, and release a reproducibility package.
@@ -61,7 +61,7 @@ alone?}
 \textbf{Contributions.} (1) A deployed product, Subtext, that extracts chats from screenshots or exports, reads tone
 and commitments, and suggests replies personalised by retrieval and a deterministic style profile. (2) A controlled
 comparison of four context conditions on real code-mixed chats with a temporal split, three generation seeds,
-automatic style and content metrics, a blind owner-preference test and blind ratings. (3) Evaluations of the
+automatic style and content metrics, a blind owner-preference test and blind ratings by two raters. (3) Evaluations of the
 supporting components, retrieval alternatives, prompt-injection and noise robustness, and hallucinated specifics.
 (4) A reproducibility package with a script that regenerates every table from cached model responses.
 
@@ -146,7 +146,7 @@ Component & Test set & Labels / reference \\
 \midrule
 Replies (RQ) & 48 cases, 3 seeds, 4 conditions & owner's real reply; 258-msg corpus \\
 Owner preference & 40 C0/C4 pairs & owner, blind \\
-Human ratings & 50 replies & blind rater, 3 criteria \\
+Human ratings & 50 replies & 2 blind raters, 3 criteria \\
 Retrieval & 125 queries, 266-msg index & owner's real reply \\
 Tone & 75 msgs (+25 dev) & AI draft, reviewed \\
 Commitments & 75 msgs (+25 dev) & AI draft, reviewed \\
@@ -171,7 +171,9 @@ corpus profile, each feature difference scaled by the corpus spread (floored at 
 actual reply. \textbf{Diversity}: one minus the mean pairwise similarity of the three replies. \textbf{Human
 evaluation}: (a) a blind pairwise test in which the owner chose which of two replies (C0 vs.\ C4, order randomised,
 key hidden) sounds more like her, analysed with a two-sided sign test; (b) 50 replies (25 cases $\times$ \{C0, C4\})
-rated for style similarity and appropriateness (1--5) and invented facts (yes/no) without seeing the condition. Differences against C0 are tested with a paired
+rated independently by both authors, without seeing the condition, for style similarity and appropriateness (1--5)
+and invented facts (yes/no); agreement is measured with quadratic weighted kappa (QWK), Spearman correlation and Cohen's
+kappa \cite{cohen1960kappa}. Differences against C0 are tested with a paired
 bootstrap over cases \cite{efron1993bootstrap} (95\% CI, seeds averaged within a case) and the Wilcoxon signed-rank
 test \cite{wilcoxon1945}.
 
@@ -215,10 +217,14 @@ tie (win rate 0.97 of non-ties, sign test $p<10^{-9}$). The chosen replies kept 
 Urdu, and her characteristic emoji.
 
 \maybeinput{human_eval}
-\textbf{Blind ratings.} In blind 1--5 ratings of 50 replies (Table~\ref{tab:human_eval}), C4 replies were rated much
-closer to the owner's style (3.64 vs.\ 2.48; better in 19 of 20 non-tied cases, sign test $p=4\times10^{-5}$) and about
-equally appropriate (3.16 vs.\ 3.08, not significant). Roughly 3 in 10 replies in both conditions were judged to add a
-fact, plan or promise that the chat does not support, so personalisation does not reduce this risk.
+\maybeinput{human_agreement}
+\textbf{Blind ratings.} Two raters scored 50 replies independently (Table~\ref{tab:human_eval}). C4 replies were rated
+much closer to the owner's style (3.60 vs.\ 2.60; better in 18 of 20 non-tied cases, sign test $p=4\times10^{-4}$) and
+about equally appropriate (3.52 vs.\ 3.46, not significant). Agreement was substantial for ranking replies
+(Table~\ref{tab:human_agreement}: QWK 0.63 for style and 0.65 for appropriateness, every pair of scores within one point)
+but exact scores rarely matched, showing that the raters used the scale with different leniency; we therefore average
+them. For invented facts, $\kappa=0.58$; 40\% of replies in both conditions were flagged by at least one rater, so
+personalisation does not reduce this risk.
 
 \subsection{Retrieval}\label{sec:retrieval}
 \maybeinput{retrieval}
@@ -250,7 +256,7 @@ method.
 \maybeinput{robustness}
 Automatically detectable invented specifics are rare (Table~\ref{tab:robustness}): one reply in 1,686 contained a
 number, time, weekday or URL found neither in the chat nor in the owner's messages. The human raters' higher rate
-(about 30\%) shows that most unsupported content is a plan or claim in words, which this check cannot see. The
+(40\% flagged by at least one rater) shows that most unsupported content is a plan or claim in words, which this check cannot see. The
 prompt-injection, noisy-input and out-of-scope suites are implemented (\texttt{eval/run\_robustness.py}) and the
 injection guard is covered by unit tests (English and Roman Urdu attacks are flagged; replies that leak the prompt or
 repeat a payload are removed), but the live suites could not run before the daily API quota ran out.
@@ -281,8 +287,8 @@ weakly but does not establish.
 
 The study has clear limits. All personal data come from one owner, so the authorship-classifier metric could not be
 used and results may not generalise. Test sets are small (48 reply cases, 75 labelled messages per classification
-task, 7 true commitments); confidence intervals are reported throughout. Blind ratings come from one rater, and the
-tone and commitment labels began as AI drafts reviewed by one author, so inter-annotator agreement is not reported.
+task, 7 true commitments); confidence intervals are reported throughout. The tone and commitment labels began as AI drafts reviewed by one author, so no
+inter-annotator agreement is reported for them; the two raters of generated replies are the authors themselves.
 The free API tier limited the LLM extraction methods and the live robustness suites. The experiment used a lexical retriever to
 stay within the free API tier, while the product uses dense embeddings. The owner is also an author, though her test
 was blind. Tone and commitment labels began as AI drafts. The extraction test set is rendered from real text rather
