@@ -1,0 +1,14 @@
+\begin{table}[t]
+\centering
+\caption{Operational measurements from the call log during the evaluation (free tier, including pacing waits).}\label{tab:ops}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lccccc}
+\toprule
+Component & Calls & Failed & Median ms & p95 ms & US\$/call \\
+\midrule
+Replies (gemini-3.5-flash-lite, replies-v2) & 496 & 94 (19\%) & 3877 & 18258 & 0.00038 \\
+Extraction P1 (extract-v2) & 100 & 86 (86\%) & 2509 & 15720 & 0.0018 \\
+\bottomrule
+\end{tabular}
+\end{table}

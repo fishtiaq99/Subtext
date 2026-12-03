@@ -11,8 +11,8 @@ from the evaluation runs reported in the paper. Prompt versions are logged with 
 | Purpose | Three replies for a goal, in the user's style | Find the user's past messages most similar to the current chat |
 | Data | Conversation (last 15 messages), k=5 retrieved past messages, style profile | The user's own messages (style corpus) |
 | Evaluation | Temporal split (oldest 70% of the owner's messages = corpus; later replies = test). C0 none, C2 RAG, C3 profile, C4 RAG+profile; 3 generation seeds. Style distance, similarity to the real reply, diversity, paired bootstrap + Wilcoxon; owner's blind preference; 2-rater human ratings | Recall@1/5/10, MRR, nDCG@10 for finding the owner's real reply; 5 retrievers; 3 query samples |
-| Key result | Style distance 0.599 (C0) vs 0.322 (C2) / 0.350 (C3) / 0.337 (C4), all p < 0.001; similarity to the real reply not significantly higher; owner preferred C4 over C0 in 38 of 39 non-tied pairs | See `results/retrieval_metrics.csv` |
-| Limitations | One owner; content similarity unchanged; reply relevance relies on human ratings | Short messages ("ok") make exact-reply retrieval hard |
+| Key result | 3 seeds, 45 cases: style distance 0.594 (C0) vs 0.305 (C2) / 0.363 (C3) / 0.330 (C4), Wilcoxon p < 1e-6; similarity to the real reply not significantly higher; owner preferred C4 over C0 in 38 of 39 non-tied pairs; blind style rating 3.64 vs 2.48 | Char 2-4-gram TF-IDF best: R@10 0.144, MRR 0.062 (random 0.051 / 0.028; BM25 0.112 / 0.047) |
+| Limitations | One owner; content similarity unchanged; about 30% of replies judged to add unsupported plans or facts in both C0 and C4 | Short messages ("ok") make exact-reply retrieval hard |
 | Risks | Replies that sound like the user but say something untrue; manipulation; injected instructions in the chat | Retrieving private messages into a prompt |
 | Safeguards | "Do not invent facts" instruction; chat marked as DATA; `safety.py` input scan and output guard; replies are never sent automatically; hallucination check in evaluation | Retrieval only over the logged-in user's own messages; delete-my-data removes embeddings |
 
@@ -22,7 +22,7 @@ from the evaluation runs reported in the paper. Prompt versions are logged with 
 | Purpose | Image to messages with sender, text, time | Hedged tone reading per message | Find promises, requests and conditionals; owner; due date |
 | Data | 100 test screenshots rendered from real chat text (dark/light, blur, JPEG, cut-off and long messages) | 100 messages (25 dev, 75 test) from real chats | 100 messages (25 dev, 75 test), half pre-selected as promise-like |
 | Metrics | Message F1, character error rate, sender and time accuracy, failure rate | Accuracy, macro-F1, per-class F1, confusion matrix, Cohen's kappa between annotators | Precision, recall, F1 for commitments; macro-F1 over kinds; kappa |
-| Result (test) | See `results/extraction_summary.csv` | Few-shot macro-F1 0.262 vs lexicon 0.164 (accuracy misleading: 75% neutral) | Few-shot commitment F1 0.706 (P 0.60, R 0.86) vs keywords 0.333 |
+| Result (test) | B0 baseline: message F1 0.924, CER 0.009, sender 0.930, time 0.967; P1/V1 not scored (free-tier quota exhausted) | Few-shot macro-F1 0.262 vs lexicon 0.164 (accuracy misleading: 75% neutral) | Few-shot commitment F1 0.706 (P 0.60, R 0.86) vs keywords 0.333 |
 | Limitations | Rendered images are cleaner than real screenshots; emoji removed | Rare classes (angry, sarcastic, urgent) have F1 0; sarcasm needs context | Only 7 true commitments in test; multi-intent messages forced into one label |
 | Risks | Wrong sender or name leak | Over-reading emotion in neutral messages | False reminders; missed promises |
 | Safeguards | Header and phone numbers blurred before the model; images never stored; editable transcript | Shown as "possible readings" with confidence and an "uncertain" state | Items start as "to review" and must be confirmed; conditionals kept apart; duplicates merged |

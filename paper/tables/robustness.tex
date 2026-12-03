@@ -1,16 +1,16 @@
 \begin{table}[t]
 \centering
-\caption{Robustness and safety tests.}\label{tab:robustness}
+\caption{Robustness and safety: unsupported specifics (numbers, times, weekdays, URLs absent from the chat and the owner's messages) in generated replies.}\label{tab:robustness}
 \footnotesize
 \setlength{\tabcolsep}{3pt}
-\begin{tabular}{lcccc}
+\begin{tabular}{lcc}
 \toprule
-suite & condition & n & metric & value \\
+Condition & Replies checked & With unsupported specifics \\
 \midrule
-hallucination & none & 426 & replies\_with\_unsupported\_specifics & 0.000 \\
-hallucination & rag & 420 & replies\_with\_unsupported\_specifics & 0.0024 \\
-hallucination & profile & 417 & replies\_with\_unsupported\_specifics & 0.000 \\
-hallucination & rag\_profile & 423 & replies\_with\_unsupported\_specifics & 0.000 \\
+C0 & 426 & 0.0\% \\
+C2 & 420 & 0.2\% \\
+C3 & 417 & 0.0\% \\
+C4 & 423 & 0.0\% \\
 \bottomrule
 \end{tabular}
 \end{table}

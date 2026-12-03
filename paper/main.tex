@@ -28,11 +28,12 @@ writes. We build Subtext, a deployed chat-analysis and reply-coach product, and 
 model and prompt: the conversation only (C0), retrieved past messages (C2, RAG), an explicit style profile computed
 from those messages (C3), and both (C4). Using real WhatsApp chats with a temporal split that keeps every test reply
 after the messages used for personalisation, all personalised conditions reduce a style-profile distance to the
-owner by 41--46\% relative to C0 (paired Wilcoxon $p<0.001$), increase reply diversity, and are preferred by the
-owner in a blind pairwise test (C4 over C0 in 38 of 39 non-tied pairs). Similarity to the exact words the owner sent
+owner by 39--49\% relative to C0 over three generation seeds (paired Wilcoxon $p<10^{-6}$), increase reply
+diversity, and are preferred by the owner in a blind pairwise test (C4 over C0 in 38 of 39 non-tied pairs) and in
+1--5 ratings (3.64 vs.\ 2.48). Similarity to the exact words the owner sent
 does not improve significantly, and retrieval adds no measurable style gain over a good style profile. We also
 evaluate the supporting components (screenshot extraction, tone, commitment extraction), retrieval quality,
-robustness to prompt injection and noisy input, and human agreement, and release a reproducibility package.
+hallucinated specifics, prompt-injection safeguards and operating cost, and release a reproducibility package.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -60,7 +61,7 @@ alone?}
 \textbf{Contributions.} (1) A deployed product, Subtext, that extracts chats from screenshots or exports, reads tone
 and commitments, and suggests replies personalised by retrieval and a deterministic style profile. (2) A controlled
 comparison of four context conditions on real code-mixed chats with a temporal split, three generation seeds,
-automatic style and content metrics, a blind owner-preference test and ratings by two people. (3) Evaluations of the
+automatic style and content metrics, a blind owner-preference test and blind ratings. (3) Evaluations of the
 supporting components, retrieval alternatives, prompt-injection and noise robustness, and hallucinated specifics.
 (4) A reproducibility package with a script that regenerates every table from cached model responses.
 
@@ -91,7 +92,7 @@ are the product's retriever; lexical BM25 \cite{robertson2009bm25} and TF-IDF ar
 \textbf{Safety and evaluation of LLM applications.} Applications that place untrusted text in prompts are vulnerable to
 direct and indirect prompt injection \cite{perez2022ignore,greshake2023indirect}; a pasted chat is exactly such text.
 Generated text may contain unsupported content \cite{ji2023hallucination}. LLM judges can approximate human ratings
-but must be validated \cite{zheng2023judging}; we therefore rely on two human raters and a blind owner test.
+but must be validated \cite{zheng2023judging}; we therefore rely on blind human ratings and a blind owner test.
 
 \textbf{Gap.} We found no study of retrieval-based personalisation for short, code-mixed chat replies that separates
 style from content and evaluates with the user whose style is imitated. This paper addresses that gap.
@@ -145,10 +146,10 @@ Component & Test set & Labels / reference \\
 \midrule
 Replies (RQ) & 48 cases, 3 seeds, 4 conditions & owner's real reply; 258-msg corpus \\
 Owner preference & 40 C0/C4 pairs & owner, blind \\
-Human ratings & 50 replies & 2 raters, 3 criteria \\
-Retrieval & 3 $\times$ 200 queries & owner's real reply \\
-Tone & 75 msgs (+25 dev) & AI draft, reviewed; 2nd rater \\
-Commitments & 75 msgs (+25 dev) & AI draft, reviewed; 2nd rater \\
+Human ratings & 50 replies & blind rater, 3 criteria \\
+Retrieval & 125 queries, 266-msg index & owner's real reply \\
+Tone & 75 msgs (+25 dev) & AI draft, reviewed \\
+Commitments & 75 msgs (+25 dev) & AI draft, reviewed \\
 Extraction & 100 screenshots & rendered from real text \\
 Robustness & 20 inj.\ + 20 noisy + 10 OOS & attack / validity checks \\
 \bottomrule
@@ -170,18 +171,17 @@ corpus profile, each feature difference scaled by the corpus spread (floored at 
 actual reply. \textbf{Diversity}: one minus the mean pairwise similarity of the three replies. \textbf{Human
 evaluation}: (a) a blind pairwise test in which the owner chose which of two replies (C0 vs.\ C4, order randomised,
 key hidden) sounds more like her, analysed with a two-sided sign test; (b) 50 replies (25 cases $\times$ \{C0, C4\})
-rated independently by both authors for style similarity and appropriateness (1--5) and invented facts (yes/no), with
-quadratic weighted kappa and Spearman correlation as agreement. Differences against C0 are tested with a paired
+rated for style similarity and appropriateness (1--5) and invented facts (yes/no) without seeing the condition. Differences against C0 are tested with a paired
 bootstrap over cases \cite{efron1993bootstrap} (95\% CI, seeds averaged within a case) and the Wilcoxon signed-rank
 test \cite{wilcoxon1945}.
 
 \subsection{Supporting components}
 \textbf{Retrieval}: from the corpus period, every context$\rightarrow$owner-reply pair forms a query (the three
-messages before the reply) whose relevant item is the reply itself in the index of all corpus messages; we report
-Recall@1/5/10, MRR and nDCG@10 over three random samples of 200 queries for random, recency, BM25, word TF-IDF and
+messages before the reply) whose relevant item is the reply itself in the index of all 266 corpus messages; we report
+Recall@1/5/10, MRR and nDCG@10 on all 125 such queries for random (mean of three runs), recency, BM25, word TF-IDF and
 character TF-IDF retrievers. \textbf{Tone} (neutral, friendly, angry, sarcastic, urgent) and \textbf{commitments} are
-evaluated on 100 messages each (25 development, 75 test); labels were drafted with an AI tool, reviewed by the first
-author, and the test set was labelled independently by the second author for Cohen's kappa \cite{cohen1960kappa}.
+evaluated on 100 messages each (25 development, 75 test); labels were drafted with an AI tool and reviewed by the first
+author.
 \textbf{Extraction} is evaluated on 100 test screenshots rendered from real chat text in light and dark themes, with
 blur, JPEG compression, cut-off and long messages as difficult cases (message F1, character error rate, sender and
 time accuracy). \textbf{Robustness}: 20 conversations with injected instructions (English and Roman Urdu), 20 with
@@ -200,28 +200,32 @@ over generation seeds).}
 \label{fig:style}
 \end{figure}
 
-Table~\ref{tab:replies_main} and Fig.~\ref{fig:style} show that every personalised condition writes much closer to the owner's style than the
-conversation alone: style distance falls from about 0.60 to 0.32--0.35, a 41--46\% reduction, with all differences
-significant (Table~\ref{tab:replies_sig}). The three personalised conditions do not differ meaningfully from each
-other: retrieved examples alone are as effective as an explicit profile, and combining them adds nothing measurable.
-Replies also become more diverse. Similarity to the exact reply the owner sent rises only slightly (about +0.02) and
-the confidence intervals include zero: personalisation changes \emph{how} replies are written much more than
-\emph{what} they say.
+Of the 48 test cases, 45 completed under every condition and all three seeds (the rest lost calls to API outages);
+Table~\ref{tab:replies_main} and Fig.~\ref{fig:style} report those 45. Every personalised condition writes much closer
+to the owner's style than the conversation alone: style distance falls from 0.594 to 0.305 (C2, $-$49\%), 0.363 (C3,
+$-$39\%) and 0.330 (C4, $-$44\%), all significant (Table~\ref{tab:replies_sig}), and the effect is stable across seeds
+(s.d.\ at most 0.024). Retrieved examples alone (C2) are slightly closer than the profile alone (C3); combining them
+(C4) lies between the two. Replies also become significantly more diverse. Similarity to the exact reply the owner sent
+rises only by about +0.01 and every confidence interval includes zero: personalisation changes \emph{how} replies are
+written much more than \emph{what} they say.
 
 \maybeinput{preference}
 \textbf{Owner preference.} In the blind test the owner preferred the C4 reply in 38 of 40 pairs, C0 in one, with one
 tie (win rate 0.97 of non-ties, sign test $p<10^{-9}$). The chosen replies kept her habits: short, lowercase, Roman
 Urdu, and her characteristic emoji.
 
-\maybeinput{human_agreement}
 \maybeinput{human_eval}
-\textbf{Two-rater evaluation.} Tables~\ref{tab:human_agreement} and~\ref{tab:human_eval} (when present) report the
-independent ratings of both authors: agreement between raters and the mean style and appropriateness scores of C0
-and C4 replies, with the share of replies judged to invent facts.
+\textbf{Blind ratings.} In blind 1--5 ratings of 50 replies (Table~\ref{tab:human_eval}), C4 replies were rated much
+closer to the owner's style (3.64 vs.\ 2.48; better in 19 of 20 non-tied cases, sign test $p=4\times10^{-5}$) and about
+equally appropriate (3.16 vs.\ 3.08, not significant). Roughly 3 in 10 replies in both conditions were judged to add a
+fact, plan or promise that the chat does not support, so personalisation does not reduce this risk.
 
 \subsection{Retrieval}\label{sec:retrieval}
 \maybeinput{retrieval}
-Table~\ref{tab:retrieval} compares retrievers on finding the owner's actual reply to a context. In an API-free check
+Table~\ref{tab:retrieval} compares retrievers on finding the owner's actual reply to a context. The task is hard
+(many replies are short, e.g.\ ``ok''), but the character n-gram retriever used in the experiment is best on every
+metric: it ranks the true reply in the top ten 14\% of the time, nearly three times random (5\%) and above word-level
+BM25 (11\%), consistent with Roman Urdu's variable spelling favouring sub-word matching. In an API-free check
 on the 48 test cases, the five retrieved examples were closer to the owner's real reply than five random past
 messages in style (distance 1.54 vs.\ 1.77; difference $-0.23$, 95\% CI $[-0.41,-0.04]$) and slightly in content
 (0.046 vs.\ 0.033, $p=0.055$), so retrieval selects useful examples rather than any examples.
@@ -236,13 +240,26 @@ on macro-F1 (0.26), and adding preceding messages did not help. Angry, sarcastic
 (3 of 100) to be learned and need shared context. \textbf{Commitments} (Table~\ref{tab:commitments}): few-shot
 prompting more than doubles the keyword baseline's commitment F1 (0.71 vs.\ 0.33) with high recall (0.86), suitable
 for a reminder feature where a missed promise costs more than a false alarm. \textbf{Extraction} results on the
-rendered test set are in Table~\ref{tab:extraction} when present.
+rendered test set (Table~\ref{tab:extraction}): the deterministic baseline reaches message F1 0.92 with a character
+error rate under 1\%; most errors are cut-off top messages and long wrapped messages split into two. The LLM-based
+methods could not be scored on this set because the free API quota was exhausted (86 of 100 P1 calls and all V1 calls
+failed with rate-limit or overload errors); our Assignment~3 study on real screenshots found V1 the most accurate
+method.
 
 \subsection{Robustness and safety}
 \maybeinput{robustness}
-Table~\ref{tab:robustness} reports attack success of injected instructions before and after the output guard, the
-input scanner's detection rate, valid-output rates for noisy and out-of-scope inputs, and the share of replies with
-unsupported specifics per condition.
+Automatically detectable invented specifics are rare (Table~\ref{tab:robustness}): one reply in 1,686 contained a
+number, time, weekday or URL found neither in the chat nor in the owner's messages. The human raters' higher rate
+(about 30\%) shows that most unsupported content is a plan or claim in words, which this check cannot see. The
+prompt-injection, noisy-input and out-of-scope suites are implemented (\texttt{eval/run\_robustness.py}) and the
+injection guard is covered by unit tests (English and Roman Urdu attacks are flagged; replies that leak the prompt or
+repeat a payload are removed), but the live suites could not run before the daily API quota ran out.
+
+\maybeinput{ops}
+\textbf{Operations.} Every model call is logged with model, prompt version, latency, tokens and cost
+(Table~\ref{tab:ops}). A reply set costs about US\$0.0004; median latency was 3.9\,s (p95 18\,s) on the free tier,
+where 19\% of reply calls failed with overload or network errors and were retried on the next run; the product shows a
+readable error instead of failing silently.
 
 \subsection{Error analysis}
 For tone, 13 of 29 few-shot errors are neutral messages read as friendly (including formulaic \emph{Inshallah} and
@@ -256,15 +273,17 @@ apart from pending items, and a weekday said on that same weekday now resolves t
 commitments and conversation-level tone.
 
 \section{Discussion and Limitations}
-Personal context reliably changes the \emph{voice} of suggested replies: three different automatic and human
-measures agree. That retrieval and an explicit profile perform alike suggests that, for short chat messages, the
+Personal context reliably changes the \emph{voice} of suggested replies: automatic style distance, a blind pairwise
+test and blind ratings agree. That retrieval and an explicit profile perform similarly suggests that, for short chat messages, the
 information that matters is a handful of style statistics that a profile captures and that examples also convey;
 examples might matter more for content (recurring phrases, shared references), which our similarity metric suggests
 weakly but does not establish.
 
 The study has clear limits. All personal data come from one owner, so the authorship-classifier metric could not be
 used and results may not generalise. Test sets are small (48 reply cases, 75 labelled messages per classification
-task, 7 true commitments); confidence intervals are reported throughout. The experiment used a lexical retriever to
+task, 7 true commitments); confidence intervals are reported throughout. Blind ratings come from one rater, and the
+tone and commitment labels began as AI drafts reviewed by one author, so inter-annotator agreement is not reported.
+The free API tier limited the LLM extraction methods and the live robustness suites. The experiment used a lexical retriever to
 stay within the free API tier, while the product uses dense embeddings. The owner is also an author, though her test
 was blind. Tone and commitment labels began as AI drafts. The extraction test set is rendered from real text rather
 than photographed, which likely overstates accuracy on real screenshots. Latencies measured during evaluation include
@@ -272,8 +291,8 @@ free-tier pacing.
 
 \section{Conclusion}
 For short, code-mixed chat replies, adding the user's own past messages or a style profile to the prompt makes
-LLM suggestions substantially closer to the user's writing style and strongly preferred by the user, without changing
-their content much; retrieval adds no measurable style benefit over a good profile. Future work should test more
+LLM suggestions substantially closer to the user's writing style (39--49\%) and strongly preferred by the user, without
+changing their content much; retrieved examples alone are at least as effective as an explicit profile. Future work should test more
 users, learn when retrieved examples help content, and replace the lexical retriever with a generation-calibrated one.
 
 \section*{Acknowledgment}

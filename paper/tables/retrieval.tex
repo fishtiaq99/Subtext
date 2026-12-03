@@ -1,17 +1,17 @@
 \begin{table}[t]
 \centering
-\caption{Retrieval of the owner's real reply (mean over 3 query samples).}\label{tab:retrieval}
+\caption{Finding the owner's real reply among 266 corpus messages (125 context$\rightarrow$reply queries).}\label{tab:retrieval}
 \footnotesize
 \setlength{\tabcolsep}{3pt}
-\begin{tabular}{lcccccc}
+\begin{tabular}{lccccc}
 \toprule
-retriever & R@1 & R@5 & R@10 & MRR & MRR s.d. & nDCG@10 \\
+Retriever & R@1 & R@5 & R@10 & MRR & nDCG@10 \\
 \midrule
-random & 0.0053 & 0.027 & 0.051 & 0.028 & 0.0071 & 0.023 \\
-recent & 0.000 & 0.008 & 0.024 & 0.015 & 0.000 & 0.0079 \\
-bm25\_words & 0.008 & 0.056 & 0.112 & 0.047 & 0.000 & 0.052 \\
-tfidf\_words & 0.000 & 0.056 & 0.096 & 0.042 & 0.000 & 0.043 \\
-tfidf\_char\_2\_4 & 0.008 & 0.120 & 0.144 & 0.062 & 0.000 & 0.074 \\
+Random (mean of 3) & 0.005 & 0.027 & 0.051 & 0.028 & 0.023 \\
+Most recent & 0.000 & 0.008 & 0.024 & 0.015 & 0.008 \\
+BM25 (words) & 0.008 & 0.056 & 0.112 & 0.047 & 0.052 \\
+TF-IDF (words) & 0.000 & 0.056 & 0.096 & 0.042 & 0.043 \\
+TF-IDF (char 2--4) & \textbf{0.008} & \textbf{0.120} & \textbf{0.144} & \textbf{0.062} & \textbf{0.074} \\
 \bottomrule
 \end{tabular}
 \end{table}
