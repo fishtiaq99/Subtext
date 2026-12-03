@@ -94,6 +94,37 @@ def replies_tables(out):
     cap = (f"Reply conditions on {len(full)} held-out test cases, mean $\\pm$ s.d. over {len(seeds)} generation "
            f"seed(s).")
     tex_table("replies_main", cap, hdr, trows)
+    try:  # figure for the paper: style distance per condition, mean +- s.d. over seeds
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+        means, sds, labels = [], [], []
+        for m in modes:
+            per_seed = []
+            for s in seeds:
+                v = [float(r["style_distance"]) for r in rows if r["mode"] == m and r["seed"] == s and r["id"] in full]
+                if v:
+                    per_seed.append(sum(v) / len(v))
+            if per_seed:
+                labels.append(NAMES[m].replace(" conversation only", " none").replace(" style profile", " profile"))
+                means.append(stt.mean(per_seed))
+                sds.append(stt.pstdev(per_seed) if len(per_seed) > 1 else 0)
+        fig, ax = plt.subplots(figsize=(3.4, 1.9), dpi=200)
+        yy = list(range(len(labels)))[::-1]
+        ax.barh(yy, means, xerr=sds, color=["#9AA3B2" if l.startswith("C0") else "#2F6FBF" for l in labels],
+                height=0.6, capsize=2)
+        for y_, x_ in zip(yy, means):
+            ax.text(x_ + 0.02, y_, f"{x_:.3f}", va="center", fontsize=7)
+        ax.set_yticks(yy, labels, fontsize=7)
+        ax.set_xlabel("Style distance to owner (lower = closer)", fontsize=7)
+        ax.tick_params(labelsize=7)
+        ax.spines[["top", "right"]].set_visible(False)
+        plt.tight_layout()
+        (ROOT / "paper" / "figures").mkdir(parents=True, exist_ok=True)
+        plt.savefig(ROOT / "paper" / "figures" / "style_distance.pdf")
+        plt.close(fig)
+    except Exception as e:
+        print("figure skipped:", e)
     out.append(f"## Main table: reply conditions ({len(full)} cases x {len(seeds)} seeds)\n\n" +
                md([h.replace(" $\\downarrow$", " (lower better)").replace(" $\\uparrow$", " (higher better)") for h in hdr],
                   mrows))
