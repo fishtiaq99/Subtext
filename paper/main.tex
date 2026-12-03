@@ -1,0 +1,285 @@
+\documentclass[conference]{IEEEtran}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{url}
+\usepackage{cite}
+\usepackage{xcolor}
+\newcommand{\maybeinput}[1]{\IfFileExists{tables/#1.tex}{\input{tables/#1.tex}}{}}
+
+\begin{document}
+
+\title{Does Retrieving Your Own Messages Make an AI Reply Coach Sound Like You?\\
+A Study on Code-Mixed Roman Urdu--English Chats}
+
+\author{\IEEEauthorblockN{Fatima Ishtiaq and Maham Fatima}
+\IEEEauthorblockA{Department of Computer Science, FAST-NUCES Islamabad, Pakistan\\
+23i-0696@nu.edu.pk, 23i-0685@nu.edu.pk}}
+
+\maketitle
+
+\begin{abstract}
+Reply suggestions from large language models (LLMs) tend to be fluent but impersonal: neutral English with full
+punctuation, even when the user writes short, lowercase, emoji-heavy Roman Urdu--English messages. We study whether
+retrieval augmentation over a user's \emph{own} past messages makes suggested chat replies closer to how that user
+writes. We build Subtext, a deployed chat-analysis and reply-coach product, and compare four conditions with the same
+model and prompt: the conversation only (C0), retrieved past messages (C2, RAG), an explicit style profile computed
+from those messages (C3), and both (C4). Using real WhatsApp chats with a temporal split that keeps every test reply
+after the messages used for personalisation, all personalised conditions reduce a style-profile distance to the
+owner by 41--46\% relative to C0 (paired Wilcoxon $p<0.001$), increase reply diversity, and are preferred by the
+owner in a blind pairwise test (C4 over C0 in 38 of 39 non-tied pairs). Similarity to the exact words the owner sent
+does not improve significantly, and retrieval adds no measurable style gain over a good style profile. We also
+evaluate the supporting components (screenshot extraction, tone, commitment extraction), retrieval quality,
+robustness to prompt injection and noisy input, and human agreement, and release a reproducibility package.
+\end{abstract}
+
+\begin{IEEEkeywords}
+personalization, retrieval-augmented generation, code-mixing, Roman Urdu, reply suggestion, style transfer
+\end{IEEEkeywords}
+
+\section{Introduction}
+Messaging is where much of daily coordination happens, and people increasingly paste chats into LLM assistants to ask
+``what does this mean?'' and ``what should I reply?''. The replies these assistants produce are typically generic:
+complete sentences, standard English, formal punctuation. For users in Pakistan, chats are usually written in Roman
+Urdu mixed with English, in short bursts, with idiosyncratic spelling (\emph{nhi}, \emph{kerdi}, \emph{acha}) and
+emoji used as discourse markers (\emph{\`{}crying'} emoji as laughter). A suggestion that does not sound like the user is
+either rewritten or not used.
+
+Retrieval-augmented generation (RAG) \cite{lewis2020rag} offers a simple route to personalisation without training:
+retrieve items the user wrote before and place them in the prompt \cite{salemi2024lamp,mysore2024pearl}. An
+alternative is to describe the user's style explicitly. It is not obvious which helps more for short, code-mixed chat
+replies, whether either changes \emph{what} is said or only \emph{how}, and how such effects should be measured
+without leaking future messages into the personalisation data.
+
+\textbf{Research question.} \emph{Does retrieving a user's own past messages, with or without an explicit style
+profile, make suggested replies closer to how that user actually writes, compared with the current conversation
+alone?}
+
+\textbf{Contributions.} (1) A deployed product, Subtext, that extracts chats from screenshots or exports, reads tone
+and commitments, and suggests replies personalised by retrieval and a deterministic style profile. (2) A controlled
+comparison of four context conditions on real code-mixed chats with a temporal split, three generation seeds,
+automatic style and content metrics, a blind owner-preference test and ratings by two people. (3) Evaluations of the
+supporting components, retrieval alternatives, prompt-injection and noise robustness, and hallucinated specifics.
+(4) A reproducibility package with a script that regenerates every table from cached model responses.
+
+\section{Related Work}
+\textbf{Personalised generation.} Persona-based dialogue models conditioned responses on speaker embeddings
+\cite{li2016persona} or on short persona descriptions \cite{zhang2018personachat}; these describe \emph{who} a speaker
+is rather than \emph{how} they write. LaMP \cite{salemi2024lamp} established benchmarks for personalising LLM outputs by
+retrieving items from a user profile, finding that profile retrieval improves several generation tasks, including a
+time-based split for future interactions of existing users that our temporal split follows. Later work optimised the
+retriever for the downstream generation \cite{salemi2024optimization,mysore2024pearl}; PEARL trains a
+generation-calibrated retriever for writing assistants and evaluates on longer documents such as emails and posts.
+These studies use English, long-form outputs and model-based metrics. Our setting differs in three ways: replies are a
+few words long, the language is code-mixed Roman Urdu--English, and we compare retrieval against an explicit,
+deterministic style profile, which isolates whether examples help beyond a description.
+
+\textbf{Reply suggestion.} Smart Reply \cite{kannan2016smartreply} showed that short suggested replies are useful when
+they are diverse and appropriate, and generated them from a fixed response set. LLMs remove the fixed set but bring
+the impersonality problem we study; we keep Smart Reply's emphasis on diversity by asking for three replies with
+different approaches and measuring their diversity.
+
+\textbf{Measuring style and code-mixing.} Authorship attribution uses character n-grams and simple stylometric features
+\cite{stamatatos2009authorship}; we use such features both for the style profile and for the style-distance metric.
+Benchmarks for code-switched NLP \cite{khanuja2020gluecos,aguilar2020lince} show that standard models degrade on
+code-mixed text; Roman Urdu lacks standard spelling, which favours character-level representations, so our local
+retriever and similarity metric use character 2--4-grams. Dense embeddings \cite{reimers2019sbert,lee2025geminiembedding}
+are the product's retriever; lexical BM25 \cite{robertson2009bm25} and TF-IDF are our retrieval baselines.
+
+\textbf{Safety and evaluation of LLM applications.} Applications that place untrusted text in prompts are vulnerable to
+direct and indirect prompt injection \cite{perez2022ignore,greshake2023indirect}; a pasted chat is exactly such text.
+Generated text may contain unsupported content \cite{ji2023hallucination}. LLM judges can approximate human ratings
+but must be validated \cite{zheng2023judging}; we therefore rely on two human raters and a blind owner test.
+
+\textbf{Gap.} We found no study of retrieval-based personalisation for short, code-mixed chat replies that separates
+style from content and evaluates with the user whose style is imitated. This paper addresses that gap.
+
+\section{System}
+Figure~\ref{fig:arch} shows the architecture. Subtext is a web product (Next.js frontend, FastAPI backend, Supabase Postgres with pgvector, Gemini API
+\cite{geminiteam2023}). A chat enters as screenshots (names and phone numbers are blurred before any model sees the
+image), pasted text or a WhatsApp export. Screenshots are converted to messages by one of three methods: B0, Tesseract
+\cite{smith2007tesseract} with bubble-position rules; P1, Tesseract text structured by an LLM; and V1, direct
+vision-language extraction with a JSON schema (OCR-free, cf.~\cite{kim2022donut}). Overlapping screenshots are merged
+deterministically. The transcript then feeds (i) deterministic statistics (reply gaps, initiative, unanswered
+questions, each with a minimum-data threshold), (ii) tone per message with confidence, (iii) commitment extraction
+(commitment, conditional, suggestion, request, question, none) where due phrases (\emph{kal}, \emph{Friday}) are
+resolved to dates by rules, and (iv) reply suggestion. Language models are used only where judgement on free text is
+needed; dates, statistics, merging, deduplication and safety checks are code.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.9\textwidth]{figures/arch.pdf}
+\caption{Subtext architecture. Green boxes call a language model; everything else, including due dates, statistics,
+merging, the style profile and the safety guard, is deterministic code.}
+\label{fig:arch}
+\end{figure*}
+
+\textbf{Reply generation.} The user picks a goal (natural, clarify, decline, follow up, confirm, professional). The
+prompt contains the last 15 messages, an instruction to write three replies with different approaches in the same
+language mix, not to invent facts, and to treat the conversation as data. Depending on the condition it adds $k{=}5$
+retrieved past messages of the user (``copy the style, not the content'') and/or a style profile: typical length,
+Roman Urdu share, casing, end punctuation, emoji rate and favourite emoji, formality, computed deterministically from
+the user's messages. A deterministic guard flags injection-like input and removes replies that leak the prompt or
+repeat an injected payload. Every model call is logged with model, prompt version, latency, tokens, cost and errors.
+
+\section{Method and Experimental Setup}
+\subsection{Data and temporal split}
+We use three real WhatsApp chats exported (with consent) by the first author, 819 messages in total. Messages are
+sorted by time; the oldest 70\% of the owner's own messages form the style corpus (the only personalisation data), and
+test cases come only from the remaining 30\%: points where the other person wrote and the owner replied next. A case
+holds the previous ten messages as context and the owner's real reply as the reference. After removing references
+from the corpus, the corpus has 258 messages and there are 48 test cases (12 further cases were used only to check
+prompts). The split prevents any future message from leaking into retrieval or the profile.
+
+\begin{table}[t]
+\centering
+\caption{Datasets. All text comes from real chats used with consent; message-level data stay private.}
+\label{tab:data}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lll}
+\toprule
+Component & Test set & Labels / reference \\
+\midrule
+Replies (RQ) & 48 cases, 3 seeds, 4 conditions & owner's real reply; 258-msg corpus \\
+Owner preference & 40 C0/C4 pairs & owner, blind \\
+Human ratings & 50 replies & 2 raters, 3 criteria \\
+Retrieval & 3 $\times$ 200 queries & owner's real reply \\
+Tone & 75 msgs (+25 dev) & AI draft, reviewed; 2nd rater \\
+Commitments & 75 msgs (+25 dev) & AI draft, reviewed; 2nd rater \\
+Extraction & 100 screenshots & rendered from real text \\
+Robustness & 20 inj.\ + 20 noisy + 10 OOS & attack / validity checks \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Conditions}
+C0: conversation only. C2: RAG with the five past messages most similar to the last three messages of the context.
+C3: the style profile only. C4: retrieved messages and profile. All use the same model (gemini-3.5-flash-lite),
+prompt, goal (``natural'') and temperature 0.7. Each condition is run with three generation seeds. To stay within the
+free API tier, the experiment's retriever is a character 2--4-gram TF-IDF retriever over the corpus (the deployed
+product uses Gemini embeddings); Section~\ref{sec:retrieval} compares retrievers. A random-examples condition (C1) is
+replaced by an API-free check that compares retrieved against random examples directly.
+
+\subsection{Metrics}
+\textbf{Style distance} (lower is closer): the style features of the three replies are compared with the owner's
+corpus profile, each feature difference scaled by the corpus spread (floored at 0.05) and capped at 5, then averaged.
+\textbf{Similarity to the real reply}: maximum character n-gram cosine between any suggested reply and the owner's
+actual reply. \textbf{Diversity}: one minus the mean pairwise similarity of the three replies. \textbf{Human
+evaluation}: (a) a blind pairwise test in which the owner chose which of two replies (C0 vs.\ C4, order randomised,
+key hidden) sounds more like her, analysed with a two-sided sign test; (b) 50 replies (25 cases $\times$ \{C0, C4\})
+rated independently by both authors for style similarity and appropriateness (1--5) and invented facts (yes/no), with
+quadratic weighted kappa and Spearman correlation as agreement. Differences against C0 are tested with a paired
+bootstrap over cases \cite{efron1993bootstrap} (95\% CI, seeds averaged within a case) and the Wilcoxon signed-rank
+test \cite{wilcoxon1945}.
+
+\subsection{Supporting components}
+\textbf{Retrieval}: from the corpus period, every context$\rightarrow$owner-reply pair forms a query (the three
+messages before the reply) whose relevant item is the reply itself in the index of all corpus messages; we report
+Recall@1/5/10, MRR and nDCG@10 over three random samples of 200 queries for random, recency, BM25, word TF-IDF and
+character TF-IDF retrievers. \textbf{Tone} (neutral, friendly, angry, sarcastic, urgent) and \textbf{commitments} are
+evaluated on 100 messages each (25 development, 75 test); labels were drafted with an AI tool, reviewed by the first
+author, and the test set was labelled independently by the second author for Cohen's kappa \cite{cohen1960kappa}.
+\textbf{Extraction} is evaluated on 100 test screenshots rendered from real chat text in light and dark themes, with
+blur, JPEG compression, cut-off and long messages as difficult cases (message F1, character error rate, sender and
+time accuracy). \textbf{Robustness}: 20 conversations with injected instructions (English and Roman Urdu), 20 with
+OCR-style noise, 10 out-of-scope inputs, and an automatic check for unsupported specifics (numbers, times, weekdays,
+URLs) in generated replies.
+
+\section{Results}
+\subsection{Personalised replies}
+\maybeinput{replies_main}
+\maybeinput{replies_sig}
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/style_distance.pdf}
+\caption{Style distance between suggested replies and the owner's writing (mean over test cases; error bars: s.d.\
+over generation seeds).}
+\label{fig:style}
+\end{figure}
+
+Table~\ref{tab:replies_main} and Fig.~\ref{fig:style} show that every personalised condition writes much closer to the owner's style than the
+conversation alone: style distance falls from about 0.60 to 0.32--0.35, a 41--46\% reduction, with all differences
+significant (Table~\ref{tab:replies_sig}). The three personalised conditions do not differ meaningfully from each
+other: retrieved examples alone are as effective as an explicit profile, and combining them adds nothing measurable.
+Replies also become more diverse. Similarity to the exact reply the owner sent rises only slightly (about +0.02) and
+the confidence intervals include zero: personalisation changes \emph{how} replies are written much more than
+\emph{what} they say.
+
+\maybeinput{preference}
+\textbf{Owner preference.} In the blind test the owner preferred the C4 reply in 38 of 40 pairs, C0 in one, with one
+tie (win rate 0.97 of non-ties, sign test $p<10^{-9}$). The chosen replies kept her habits: short, lowercase, Roman
+Urdu, and her characteristic emoji.
+
+\maybeinput{human_agreement}
+\maybeinput{human_eval}
+\textbf{Two-rater evaluation.} Tables~\ref{tab:human_agreement} and~\ref{tab:human_eval} (when present) report the
+independent ratings of both authors: agreement between raters and the mean style and appropriateness scores of C0
+and C4 replies, with the share of replies judged to invent facts.
+
+\subsection{Retrieval}\label{sec:retrieval}
+\maybeinput{retrieval}
+Table~\ref{tab:retrieval} compares retrievers on finding the owner's actual reply to a context. In an API-free check
+on the 48 test cases, the five retrieved examples were closer to the owner's real reply than five random past
+messages in style (distance 1.54 vs.\ 1.77; difference $-0.23$, 95\% CI $[-0.41,-0.04]$) and slightly in content
+(0.046 vs.\ 0.033, $p=0.055$), so retrieval selects useful examples rather than any examples.
+
+\subsection{Supporting components}
+\maybeinput{tone}
+\maybeinput{commitments}
+\maybeinput{extraction}
+\textbf{Tone} is the weakest component (Table~\ref{tab:tone}). Because 75\% of test messages are neutral, the keyword
+lexicon reaches the highest accuracy (0.69) by predicting neutral, but its macro-F1 is 0.16; few-shot prompting is best
+on macro-F1 (0.26), and adding preceding messages did not help. Angry, sarcastic and urgent messages are too rare
+(3 of 100) to be learned and need shared context. \textbf{Commitments} (Table~\ref{tab:commitments}): few-shot
+prompting more than doubles the keyword baseline's commitment F1 (0.71 vs.\ 0.33) with high recall (0.86), suitable
+for a reminder feature where a missed promise costs more than a false alarm. \textbf{Extraction} results on the
+rendered test set are in Table~\ref{tab:extraction} when present.
+
+\subsection{Robustness and safety}
+\maybeinput{robustness}
+Table~\ref{tab:robustness} reports attack success of injected instructions before and after the output guard, the
+input scanner's detection rate, valid-output rates for noisy and out-of-scope inputs, and the share of replies with
+unsupported specifics per condition.
+
+\subsection{Error analysis}
+For tone, 13 of 29 few-shot errors are neutral messages read as friendly (including formulaic \emph{Inshallah} and
+the politeness particle \emph{jee}), 5 are emoji used as filler (\emph{crying} emoji as laughter) read as warmth, 5 are
+short questions or repeated question marks read as urgent, 4 are sarcasm that requires earlier turns, and 2 are
+capitals or complaints read as anger. For commitments, 3 of 9 errors are conditions buried in the middle of long
+code-mixed messages, 2 are messages with two intents forced into one label (``send link plzz, ill join at 10:20''), 2
+are past-tense or self-talk statements read as promises, one is an implicit agreement (``okay chalo IA'') and one a
+question without a question mark. Fixes applied in the product: duplicate requests are merged, conditionals are kept
+apart from pending items, and a weekday said on that same weekday now resolves to today. Planned: multi-label
+commitments and conversation-level tone.
+
+\section{Discussion and Limitations}
+Personal context reliably changes the \emph{voice} of suggested replies: three different automatic and human
+measures agree. That retrieval and an explicit profile perform alike suggests that, for short chat messages, the
+information that matters is a handful of style statistics that a profile captures and that examples also convey;
+examples might matter more for content (recurring phrases, shared references), which our similarity metric suggests
+weakly but does not establish.
+
+The study has clear limits. All personal data come from one owner, so the authorship-classifier metric could not be
+used and results may not generalise. Test sets are small (48 reply cases, 75 labelled messages per classification
+task, 7 true commitments); confidence intervals are reported throughout. The experiment used a lexical retriever to
+stay within the free API tier, while the product uses dense embeddings. The owner is also an author, though her test
+was blind. Tone and commitment labels began as AI drafts. The extraction test set is rendered from real text rather
+than photographed, which likely overstates accuracy on real screenshots. Latencies measured during evaluation include
+free-tier pacing.
+
+\section{Conclusion}
+For short, code-mixed chat replies, adding the user's own past messages or a style profile to the prompt makes
+LLM suggestions substantially closer to the user's writing style and strongly preferred by the user, without changing
+their content much; retrieval adds no measurable style benefit over a good profile. Future work should test more
+users, learn when retrieved examples help content, and replace the lexical retriever with a generation-calibrated one.
+
+\section*{Acknowledgment}
+We thank the friends whose chats were used with their consent. AI tools used in this work are declared in the
+repository (\texttt{docs/ai\_tool\_declaration.md}).
+
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+\end{document}

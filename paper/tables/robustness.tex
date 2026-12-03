@@ -1,0 +1,16 @@
+\begin{table}[t]
+\centering
+\caption{Robustness and safety tests.}\label{tab:robustness}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lcccc}
+\toprule
+suite & condition & n & metric & value \\
+\midrule
+hallucination & none & 426 & replies\_with\_unsupported\_specifics & 0.000 \\
+hallucination & rag & 420 & replies\_with\_unsupported\_specifics & 0.0024 \\
+hallucination & profile & 417 & replies\_with\_unsupported\_specifics & 0.000 \\
+hallucination & rag\_profile & 423 & replies\_with\_unsupported\_specifics & 0.000 \\
+\bottomrule
+\end{tabular}
+\end{table}

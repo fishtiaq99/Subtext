@@ -1,0 +1,16 @@
+\begin{table}[t]
+\centering
+\caption{Human ratings of generated replies (mean of two raters).}\label{tab:human_eval}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lcccc}
+\toprule
+condition & items & style\_1to5\_mean & appropriate\_1to5\_mean & invented\_rate \\
+\midrule
+none & 25 & 2.480 & 3.080 & 0.280 \\
+rag\_profile & 25 & 3.640 & 3.160 & 0.320 \\
+C4 vs C0 on style\_1to5 & 20 & C4 better 19, C0 better 1 &  & sign test p=4.00543212890625e-05 \\
+C4 vs C0 on appropriate\_1to5 & 9 &  & C4 better 6, C0 better 3 & sign test p=0.5078125 \\
+\bottomrule
+\end{tabular}
+\end{table}

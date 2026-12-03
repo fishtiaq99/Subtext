@@ -1,0 +1,16 @@
+\begin{table}[t]
+\centering
+\caption{Tone classification on the held-out test messages.}\label{tab:tone}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lcccccc}
+\toprule
+method & n & accuracy & Macro-F1 & F1 neutral & F1 friendly & US\$/msg \\
+\midrule
+lexicon & 75 & 0.693 & 0.164 & 0.819 & 0.000 & 0.000 \\
+zero\_shot & 75 & 0.587 & 0.247 & 0.681 & 0.553 & 0.000 \\
+few\_shot & 75 & 0.613 & 0.262 & 0.697 & 0.612 & 0.000 \\
+few\_shot\_context & 75 & 0.573 & 0.241 & 0.667 & 0.538 & 9.5e-05 \\
+\bottomrule
+\end{tabular}
+\end{table}
