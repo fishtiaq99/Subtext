@@ -12,10 +12,11 @@ The user picks a goal; the three replies must take different approaches to that 
 import json
 import random
 
-from . import llm, style
+from . import llm, safety, style
 from .schemas import Conversation, RefinedReply, ReplySet
 
 PROMPT_VERSION = "replies-v2"
+llm.PROMPT_VERSIONS.update({"replies": PROMPT_VERSION, "refine": "refine-v1", "judge": "judge-v1"})
 MODES = ["none", "random", "rag", "profile", "rag_profile"]
 GOALS = {
     "natural": "Reply naturally, as this person normally would.",
@@ -94,8 +95,16 @@ def generate(conv: Conversation, store=None, user_key=None, mode: str = "rag_pro
         if isinstance(r, dict) and r.get("text"):
             label = r.get("approach") or r.get("tone") or ""
             replies.append({"approach": label, "tone": label, "text": r["text"]})
+    suspicious = safety.scan_input([m.text or "" for m in conv.messages])
+    replies, removed = safety.check_output(replies)
+    warnings = []
+    if suspicious:
+        warnings.append("This chat contains text that looks like an instruction to the AI "
+                        "(possible prompt injection). It was treated as normal chat text.")
+    warnings += removed
     return {"replies": replies[:3], "retrieved": examples, "profile_used": bool(profile_text), "mode": mode,
-            "goal": goal, "prompt_version": PROMPT_VERSION}
+            "goal": goal, "prompt_version": PROMPT_VERSION, "warnings": warnings,
+            "injection_suspected": bool(suspicious)}
 
 
 def refine(conv: Conversation, reply: str, instruction: str, corpus: list[str] | None = None) -> str:
