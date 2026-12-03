@@ -1,7 +1,7 @@
-name: tests
+name: ci
 on: [push, pull_request]
 jobs:
-  backend:
+  backend-tests:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -10,3 +10,31 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y tesseract-ocr
       - run: pip install -r backend/requirements-eval.txt
       - run: cd backend && python -m pytest -q
+      - name: Offline evaluation smoke test (no API key needed)
+        run: python eval/run_retrieval.py --selftest
+  frontend-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "20" }
+      - run: cd frontend && (npm ci || npm install) && npm run build
+        env: { NEXT_PUBLIC_API_URL: "https://example.invalid" }
+  docker-build:
+    runs-on: ubuntu-latest
+    needs: [backend-tests]
+    steps:
+      - uses: actions/checkout@v4
+      - run: cp .env.example .env
+      - run: docker compose build
+  deploy:
+    # Render redeploys the backend when its deploy hook is called; set RENDER_DEPLOY_HOOK in
+    # GitHub > Settings > Secrets and variables > Actions. Vercel deploys the frontend on every push by itself.
+    runs-on: ubuntu-latest
+    needs: [backend-tests, frontend-build, docker-build]
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    steps:
+      - name: Trigger Render deploy
+        env: { HOOK: "${{ secrets.RENDER_DEPLOY_HOOK }}" }
+        run: |
+          if [ -n "$HOOK" ]; then curl -fsS -X POST "$HOOK"; else echo "RENDER_DEPLOY_HOOK not set: skipping"; fi
