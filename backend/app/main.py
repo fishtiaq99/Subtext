@@ -312,3 +312,11 @@ def stats():
     """Latency (median, p95), failures and average cost per AI component, from logged calls."""
     return get_db().call_stats()
 
+
+@app.get("/api/observability/recent")
+def observability_recent(limit: int = 100):
+    """The most recent model calls with component, model, prompt version, latency, tokens, cost and errors."""
+    from . import llm
+    rows = list(llm.RECENT)[-max(1, min(limit, 500)):]
+    return {"calls": rows[::-1], "count": len(rows)}
+
