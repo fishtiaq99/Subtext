@@ -19,6 +19,7 @@ from . import llm
 from .schemas import CommitmentBatch, Conversation
 
 PROMPT_VERSION = "commitments-v1"
+llm.PROMPT_VERSIONS.update({"commitments": PROMPT_VERSION})
 KINDS = ["commitment", "conditional", "suggestion", "request", "question", "none"]
 TRACKED = {"commitment", "request", "conditional"}
 
@@ -42,6 +43,38 @@ _URDU_DAYS = {"peer": 0, "pir": 0, "mangal": 1, "budh": 2, "jumerat": 3, "jumma"
               "itwar": 6, "itwaar": 6}
 
 
+def _weekday(base: date, target: int, next_week: bool) -> date:
+    """Next occurrence of a weekday. Said on that same weekday it means today ("Saturday" on a Saturday),
+    unless the phrase says "next" / "agle", which means a week later."""
+    ahead = (target - base.weekday()) % 7
+    if ahead == 0:
+        return base + timedelta(days=7) if next_week else base
+    return base + timedelta(days=ahead)
+
+
+def _norm_action(text: str) -> str:
+    return re.sub(r"[^a-z0-9 ]", "", (text or "").lower()).strip()
+
+
+def dedupe(items: list[dict]) -> list[dict]:
+    """Merge repeated requests/promises (e.g. "send SQL screenshots" asked three times) into one item.
+    Two items are duplicates when they have the same kind and owner and their actions are near-identical."""
+    from difflib import SequenceMatcher
+    kept = []
+    for it in items:
+        a = _norm_action(it.get("action"))
+        dup = next((k for k in kept if k["kind"] == it["kind"] and k["owner"] == it["owner"]
+                    and SequenceMatcher(None, a, _norm_action(k.get("action"))).ratio() >= 0.8), None)
+        if dup is None:
+            it.setdefault("repeats", 1)
+            kept.append(it)
+        else:
+            dup["repeats"] = dup.get("repeats", 1) + 1
+            if not dup.get("due_date") and it.get("due_date"):
+                dup.update(due_text=it["due_text"], due_date=it["due_date"], due_date_assumed=it["due_date_assumed"])
+    return kept
+
+
 def resolve_due(due_text: str | None, base: date) -> date | None:
     """'kal' -> tomorrow, 'aaj/tonight' -> today, 'parson' -> +2, weekday -> next occurrence, dd/mm -> that date."""
     if not due_text:
@@ -53,12 +86,13 @@ def resolve_due(due_text: str | None, base: date) -> date | None:
         return base + timedelta(days=1)
     if re.search(r"\b(parson|day after tomorrow)\b", t):
         return base + timedelta(days=2)
+    nxt = bool(re.search(r"\b(next|agle|agla|agli)\b", t))
     for i, d in enumerate(_DAYS):
         if d in t or d[:3] in t.split():
-            return base + timedelta(days=(i - base.weekday()) % 7 or 7)
+            return _weekday(base, i, nxt)
     for w, i in _URDU_DAYS.items():
         if re.search(rf"\b{w}\b", t):
-            return base + timedelta(days=(i - base.weekday()) % 7 or 7)
+            return _weekday(base, i, nxt)
     m = re.search(r"\b(\d{1,2})[/.-](\d{1,2})\b", t)
     if m:
         try:
@@ -147,4 +181,4 @@ def extract(conv: Conversation, today: date | None = None) -> list[dict]:
                       "due_text": r["due_text"], "due_date": due.isoformat() if due else None,
                       "due_date_assumed": bool(due and assumed), "confidence": round(r["confidence"], 2),
                       "status": "unconfirmed"})
-    return items
+    return dedupe(items)
