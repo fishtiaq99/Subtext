@@ -17,6 +17,7 @@ from . import llm
 from .schemas import TONES, Conversation, ToneBatch
 
 PROMPT_VERSION = "tone-v2"
+llm.PROMPT_VERSIONS.update({"tone": PROMPT_VERSION})
 UNCERTAIN_BELOW = 0.55
 AMBIGUOUS_SHORT = {"ok", "okay", "k", "kk", "fine", "whatever", "hmm", "hm", "acha", "achha", "accha", "theek",
                    "thik", "theek hai", "thik hai", "sure", "cool", "nice", "wow", "lol", "haan", "han", "jee", "ji",

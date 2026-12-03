@@ -1,7 +1,7 @@
 """Thin wrapper around the Gemini API.
 
-Every call is timed, its token usage is turned into a US$ cost, and the record is kept in
-CALL_LOG (and written to the database by the pipeline). This is where your latency and cost
+Every call is timed, its token usage is turned into a US$ cost, and the record (with model and prompt
+version) is kept in CALL_LOG (written to the llm_calls table by the pipeline), in RECENT and in the server log. This is where your latency and cost
 numbers for the evaluation slides come from.
 """
 import json
@@ -14,6 +14,44 @@ from . import config
 
 CALL_LOG: list[dict] = []
 _client = None
+
+# Observability: every model call is also kept in RECENT (served at /api/observability/recent), written as one
+# JSON line to the server log (visible in Render's log stream) and, if LLM_LOG_FILE is set, appended to that file.
+# Each record carries the component, model, prompt version, latency, tokens, US$ cost and any error.
+PROMPT_VERSIONS: dict[str, str] = {}
+RECENT = __import__("collections").deque(maxlen=500)
+_log = __import__("logging").getLogger("subtext.llm")
+
+
+def _prompt_version(component: str) -> str:
+    if component.startswith("extraction"):
+        try:
+            from .extraction.prompts import PROMPT_VERSION as pv
+            return pv
+        except Exception:
+            return "n/a"
+    if component == "embedding":
+        return "embed-" + str(config.EMBED_DIM)
+    keys = [k for k in PROMPT_VERSIONS if component.startswith(k)]
+    return PROMPT_VERSIONS[max(keys, key=len)] if keys else "n/a"
+
+
+def _record(rec) -> None:
+    import os
+    rec.prompt_version = _prompt_version(rec.component)
+    row = asdict(rec)
+    CALL_LOG.append(row)
+    RECENT.append(row)
+    line = json.dumps({"event": "llm_call", **row}, ensure_ascii=False)
+    _log.info(line)
+    print(line, flush=True)
+    path = os.getenv("LLM_LOG_FILE", "")
+    if path:
+        try:
+            with open(path, "a", encoding="utf-8") as f:
+                f.write(line + "\n")
+        except OSError:
+            pass
 
 
 def client():
@@ -43,6 +81,7 @@ class CallRecord:
     ok: bool = True
     error: Optional[str] = None
     ts: float = field(default_factory=time.time)
+    prompt_version: str = "n/a"
 
 
 def _cost(inp: int, out: int) -> float:
@@ -88,14 +127,14 @@ def generate_json(component: str, parts: list, schema=None, temperature: float =
             inp = getattr(um, "prompt_token_count", 0) or 0
             out = (getattr(um, "candidates_token_count", 0) or 0) + (getattr(um, "thoughts_token_count", 0) or 0)
             data = json.loads(resp.text)
-            CALL_LOG.append(asdict(CallRecord(component, model, latency, inp, out, _cost(inp, out))))
+            _record(CallRecord(component, model, latency, inp, out, _cost(inp, out)))
             return data
         except Exception as e:  # network error, quota, invalid JSON ...
             latency = (time.perf_counter() - t0) * 1000
             last_err = e
             if "schema" in str(e).lower() and "response_schema" in cfg:
                 cfg.pop("response_schema")  # SDK/model rejected the schema: fall back to plain JSON mode
-            CALL_LOG.append(asdict(CallRecord(component, model, latency, ok=False, error=str(e)[:300])))
+            _record(CallRecord(component, model, latency, ok=False, error=str(e)[:300]))
             if attempt < retries:  # exponential backoff with jitter; 503 "overloaded" errors usually pass
                 time.sleep(2 ** (attempt + 1) + random.random())
     raise RuntimeError(f"{component}: Gemini call failed after {retries + 1} attempts: {last_err}")
@@ -167,8 +206,8 @@ def embed(texts: list[str], task: str = "RETRIEVAL_DOCUMENT") -> list[list[float
                     config=types.EmbedContentConfig(task_type=task, output_dimensionality=config.EMBED_DIM))
                 break
             except Exception as e:
-                CALL_LOG.append(asdict(CallRecord("embedding", config.EMBED_MODEL, (time.perf_counter() - t0) * 1000,
-                                                  ok=False, error=str(e)[:300])))
+                _record(CallRecord("embedding", config.EMBED_MODEL, (time.perf_counter() - t0) * 1000,
+                                                  ok=False, error=str(e)[:300]))
                 if not _is_quota(e):
                     raise
                 attempt += 1
@@ -180,8 +219,8 @@ def embed(texts: list[str], task: str = "RETRIEVAL_DOCUMENT") -> list[list[float
                 time.sleep(delay)
         latency = (time.perf_counter() - t0) * 1000
         approx_tokens = sum(len(t) for t in batch) // 4
-        CALL_LOG.append(asdict(CallRecord("embedding", config.EMBED_MODEL, latency, approx_tokens, 0,
-                                          approx_tokens / 1e6 * config.PRICE_EMBED_PER_M)))
+        _record(CallRecord("embedding", config.EMBED_MODEL, latency, approx_tokens, 0,
+                                          approx_tokens / 1e6 * config.PRICE_EMBED_PER_M))
         out.extend([list(e.values) for e in resp.embeddings])
     if len(out) != len(texts):
         raise RuntimeError(f"Embedding returned {len(out)} vectors for {len(texts)} texts.")

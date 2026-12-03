@@ -1,5 +1,6 @@
-# Local database + backend:  docker compose up --build
-# Then set DATABASE_URL=postgresql://subtext:subtext@localhost:5432/subtext if you run the backend outside docker.
+# Whole system with one command:   docker compose up --build
+# Then open http://localhost:3000  (API on http://localhost:8000, docs at http://localhost:8000/docs)
+# Needs a .env file in this folder with at least GEMINI_API_KEY (copy .env.example).
 services:
   db:
     image: pgvector/pgvector:pg16
@@ -11,12 +12,26 @@ services:
     volumes:
       - ./backend/sql/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
       - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U subtext"]
+      interval: 5s
+      retries: 10
   backend:
     build: ./backend
     env_file: .env
     environment:
       DATABASE_URL: postgresql://subtext:subtext@db:5432/subtext
+      LLM_LOG_FILE: /tmp/llm_calls.jsonl
     ports: ["8000:8000"]
-    depends_on: [db]
+    depends_on:
+      db:
+        condition: service_healthy
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:8000
+    ports: ["3000:3000"]
+    depends_on: [backend]
 volumes:
   pgdata:

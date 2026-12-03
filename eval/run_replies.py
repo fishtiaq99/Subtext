@@ -200,7 +200,9 @@ def main():
     if judge_rows:
         write_csv(RESULTS / "judge_check.csv", judge_rows[:40])
     for o, rs in pref.items():
-        if rs:
+        if rs and (RESULTS / f"preference_{o}.csv").exists():
+            print(f"  (kept existing results/preference_{o}.csv so filled-in answers are not overwritten)")
+        elif rs:
             write_csv(RESULTS / f"preference_{o}.csv", [{k: v for k, v in r.items() if k != "_key"} for r in rs])
             write_csv(RESULTS / f"preference_{o}_KEY.csv", [{"case": r["case"], "key": r["_key"]} for r in rs])
 

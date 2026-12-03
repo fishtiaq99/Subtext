@@ -1,0 +1,15 @@
+digraph A {
+rankdir=TB; bgcolor="white"; nodesep=0.3; ranksep=0.45; newrank=true;
+node [shape=box, style="rounded,filled", fontname="DejaVu Sans", fontsize=10, fillcolor="#EEF3FA", color="#3B5B8C"];
+edge [color="#555555", arrowsize=0.7];
+subgraph cluster_fe { label="Client"; fontname="DejaVu Sans Bold"; fontsize=10; style="rounded,dashed"; color="#999999";
+  web [label="Next.js web app (Vercel)\nanalyse, history, commitments,\nstyle profile, privacy"]; }
+api [label="FastAPI backend (Docker on Render) - deterministic\nauth tokens, blur, text parser, validation, overlap merge, statistics + reliability flags,\nstyle-profile features, due dates + duplicate merging,\nprompt-injection guard, call log (model, prompt version, latency, cost), deletion", fillcolor="#F3F3F3", color="#444444"];
+subgraph cluster_ai { label="AI layer (gemini-3.5-flash-lite unless stated)"; fontname="DejaVu Sans Bold"; fontsize=10; style="rounded"; color="#2F7D4A";
+  node [fillcolor="#E6F4EA", color="#2F7D4A"];
+  ex [label="Extraction\nV1 VLM | P1 OCR+LLM |\nB0 Tesseract rules"]; tn [label="Tone + intent\nin context,\nwith confidence"];
+  cm [label="Commitment\nextraction\n(5 types)"]; rp [label="Replies: goal + style\nprofile + RAG\n(gemini-embedding-001)"]; rf [label="Reply\nrefinement"];
+  {rank=same; ex; tn; cm; rp; rf;} }
+db [label="Supabase Postgres + pgvector\nusers, conversations, style vectors, replies,\ncommitments, reminders, call log - no screenshots stored", shape=cylinder, fillcolor="#FFF4E0", color="#B7791F"];
+web->api; api->ex; api->tn; api->cm; api->rp; api->rf; rp->db; api->db [dir=both, constraint=false];
+}

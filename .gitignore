@@ -6,7 +6,7 @@ __pycache__/
 venv/
 node_modules/
 .next/
-results/
+results/*
 # Real screenshots contain other people's messages: keep them out of the public repo.
 data/extraction/images/*
 !data/extraction/images/syn_*.png
@@ -39,3 +39,19 @@ data/replies/exports/
 data/replies/contexts.jsonl
 results/cache/
 results/preference_*
+
+# Aggregate results ARE committed (no message text in them); everything else in results/ stays private.
+!results/main_table.md
+!results/*_summary.csv
+!results/replies_vs_C0.csv
+!results/retrieval_metrics.csv
+!results/retrieval_by_split.csv
+!results/agreement_*.csv
+!results/human_eval_agreement.csv
+!results/human_eval_summary.csv
+!results/offline_retrieval.csv
+!results/offline_profiles.csv
+!results/chart_*.png
+results/preference_*
+# Rendered extraction test set uses real chat text: private (regenerate with eval/make_extraction_set.py).
+data/extraction/gold/rx_*

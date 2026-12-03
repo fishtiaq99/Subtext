@@ -1,0 +1,15 @@
+\begin{table}[t]
+\centering
+\caption{Blind human ratings of 50 replies (25 cases $\times$ \{C0, C4\}), mean of two raters, 1--5 scale; invented = flagged by either rater.}\label{tab:human_eval}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lccc}
+\toprule
+Condition & Style & Appropriate & Invented facts \\
+\midrule
+C0 conversation only & 2.60 & 3.46 & 40\% \\
+C4 RAG + profile & \textbf{3.60} & 3.52 & 40\% \\
+C4 vs C0 (sign test) & 18 vs 2, $p{=}4\times10^{-4}$ & 7 vs 4, $p{=}0.55$ & -- \\
+\bottomrule
+\end{tabular}
+\end{table}

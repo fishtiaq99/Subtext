@@ -314,7 +314,7 @@ function ConversationView({ api, run, busy, initial, id, onDeleted }) {
             <h2>Possible commitments</h2>
             {items.length === 0 ? <p className="muted">None found.</p> : items.map((c) => (
               <div key={c.id} className="item">
-                <div><span className="chip">{c.kind}</span> <b>{c.owner === "me" ? "You" : "They"}</b>: {c.action}</div>
+                <div><span className="chip">{c.kind}</span> <b>{c.owner === "me" ? "You" : "They"}</b>: {c.action}{c.repeats > 1 && <span className="muted"> (asked {c.repeats} times)</span>}</div>
                 <div className="muted">“{c.message_text}”{c.due_date && <> · due {c.due_date}{c.due_date_assumed && " (date assumed from today)"}</>}</div>
                 <div className="row">
                   <span className="muted">{c.status}</span>
@@ -337,6 +337,8 @@ function ConversationView({ api, run, busy, initial, id, onDeleted }) {
             {replies && (
               <div style={{ marginTop: 10 }}>
                 {replies.note && <p className="muted">{replies.note}</p>}
+                {replies.warnings?.length > 0 && <div className="warn">{replies.warnings.map((w, i) => <div key={i}>⚠️ {w}</div>)}</div>}
+                {replies.replies.length === 0 && <p className="muted">No safe reply could be suggested for this chat. Try another goal or write the reply yourself.</p>}
                 {replies.replies.map((r, i) => (
                   <div key={i} className="reply">
                     <div className="tone">{r.approach}{r.refined ? " · refined" : ""}</div>
@@ -434,17 +436,21 @@ function Commitments({ api, run, busy, openConversation }) {
     await load();
   });
 
-  const groups = [["unconfirmed", "To review"], ["confirmed", "Pending"], ["done", "Done"]];
+  // Conditional promises ("agar time mila to aa jaungi") are not pending until their condition holds,
+  // so they get their own group instead of appearing under Pending.
+  const groups = [["unconfirmed", "To review"], ["confirmed", "Pending"], ["conditional", "Conditional (depends on something)"], ["done", "Done"]];
+  const inGroup = (c, g) => g === "conditional" ? c.status === "confirmed" && c.kind === "conditional"
+    : g === "confirmed" ? c.status === "confirmed" && c.kind !== "conditional" : c.status === g;
   return (
     <div className="grid">
       <div>
         {groups.map(([status, title]) => (
           <div key={status} className="card">
             <h2>{title}</h2>
-            {items.filter((c) => c.status === status).length === 0 && <p className="muted">Nothing here.</p>}
-            {items.filter((c) => c.status === status).map((c) => (
+            {items.filter((c) => inGroup(c, status)).length === 0 && <p className="muted">Nothing here.</p>}
+            {items.filter((c) => inGroup(c, status)).map((c) => (
               <div key={c.id} className="item">
-                <div><span className="chip">{c.kind}</span> <b>{c.owner === "me" ? "You" : "They"}</b>: {c.action}</div>
+                <div><span className="chip">{c.kind}</span> <b>{c.owner === "me" ? "You" : "They"}</b>: {c.action}{c.repeats > 1 && <span className="muted"> (asked {c.repeats} times)</span>}</div>
                 <div className="muted">
                   From: <a href="#" onClick={(e) => { e.preventDefault(); openConversation(c.conversation_id); }}>“{c.message_text}”</a>
                   {c.due_date && <> · due {c.due_date}{c.due_date_assumed && " (date assumed)"}</>}
